@@ -169,22 +169,55 @@ namespace TainanOpenDataApp.Services
         {
             var list = new List<ElderlyAloneData>();
             using var reader = new StringReader(csv);
-            _ = reader.ReadLine();
+            var headerLine = reader.ReadLine();
+            if (string.IsNullOrWhiteSpace(headerLine)) return list;
+
+            var headers = SplitCsvLine(headerLine);
+            // 各期別欄名不同：舊檔為「區域別,人數-總計,人數-男,人數-女」；
+            // 114Q1 總計欄為「人數總計」；114Q3 起為「Seq,序號,區域別,總計,男,女」。
+            int idxDistrict = FindCsvColumn(headers, "區域別");
+            int idxTotal = FindCsvColumn(headers, "人數-總計", "人數總計", "總計");
+            int idxMale = FindCsvColumn(headers, "人數-男", "人數男", "男");
+            int idxFemale = FindCsvColumn(headers, "人數-女", "人數女", "女");
+
+            if (idxDistrict < 0 || idxTotal < 0 || idxMale < 0 || idxFemale < 0)
+            {
+                idxDistrict = 0;
+                idxTotal = 1;
+                idxMale = 2;
+                idxFemale = 3;
+            }
+
+            int minCols = Math.Max(Math.Max(idxDistrict, idxTotal), Math.Max(idxMale, idxFemale)) + 1;
+
             while (reader.ReadLine() is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 var cols = SplitCsvLine(line);
-                if (cols.Length < 4) continue;
+                if (cols.Length < minCols) continue;
 
                 list.Add(new ElderlyAloneData
                 {
-                    區域別 = cols[0].Trim(),
-                    人數總計 = ParseInt(cols[1]),
-                    人數男 = ParseInt(cols[2]),
-                    人數女 = ParseInt(cols[3])
+                    區域別 = cols[idxDistrict].Trim(),
+                    人數總計 = ParseInt(cols[idxTotal]),
+                    人數男 = ParseInt(cols[idxMale]),
+                    人數女 = ParseInt(cols[idxFemale])
                 });
             }
             return list;
+        }
+
+        private static int FindCsvColumn(string[] headers, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                for (int i = 0; i < headers.Length; i++)
+                {
+                    if (string.Equals(headers[i].Trim(), name, StringComparison.OrdinalIgnoreCase))
+                        return i;
+                }
+            }
+            return -1;
         }
 
         private List<CareStationData> ParseCareStations(string csv)
